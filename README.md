@@ -416,3 +416,9 @@ erzeugen (`openssl ecparam -name prime256v1 -genkey -noout -out key.pem`, `opens
 Mit der Wokwi-Erweiterung für VS Code: `pio run -e sim`, dann im Ordner `firmware` „Wokwi: Start Simulator“
 (`wokwi.toml`, `diagram.json`). Im seriellen Monitor startet `TEST` den Selbsttest. Das Datum steht in
 `platformio.ini` (`ADVENT_FAKE_DATE`, Format JJJJMMTT).
+
+## Lizenz
+
+- Firmware und alles außerhalb von `cad/` und `docs/`: [MIT](LICENSE).
+- 3D-Druckteile in `cad/` (Modelle, STL/3MF und deren Skripte) und die Bilder in `docs/`:
+  [CC BY-NC 4.0](cad/LICENSE) - nachbauen und verändern ja, mit Namensnennung, aber nicht verkaufen.
