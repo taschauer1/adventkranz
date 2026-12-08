@@ -112,5 +112,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # Repository comes from the checkout (--notes-from-tag does not work together with --repo).
           gh release create "$TAG" dist/firmware.bin dist/manifest.json \
-            --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-from-tag --verify-tag
+            --title "$TAG" --notes-from-tag --verify-tag
