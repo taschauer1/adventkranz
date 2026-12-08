@@ -28,10 +28,11 @@ struct Raw {
 esp_mqtt_client_handle_t client = nullptr;
 QueueHandle_t queue = nullptr;
 std::atomic<bool> connected{false};
+const char* version = "";
 std::atomic<bool> announce{false};  // send discovery, availability and all states from loop()
 
 // Last payload sent per state topic, so publish() only sends changes.
-enum Slot { kWreath, kCandle1, kAutomatic = kCandle1 + control::kCandles, kOfficeHours, kCalendar, kBlownOut, kMorseText, kSlots };
+enum Slot { kWreath, kCandle1, kAutomatic = kCandle1 + control::kCandles, kOfficeHours, kCalendar, kBlownOut, kMorseText, kFirmware, kSlots };
 String sent[kSlots];
 uint32_t lastRssi = 0;
 
@@ -85,7 +86,7 @@ void addDevice(JsonDocument& doc) {
     device["identifiers"].add("adventkranz");
     device["name"] = "Adventkranz";
     device["model"] = "Git-Graph-Adventkranz, ESP32-C3 SuperMini";
-    device["sw_version"] = __DATE__ " " __TIME__;
+    device["sw_version"] = version;
     doc["availability_topic"] = kAvailability;
 }
 
@@ -187,6 +188,30 @@ void announceEntities() {
         sendConfig("text", "morsetext", doc);
     }
     {
+        // Topics follow adventkranz/+/set and adventkranz/+/state, so broker ACL and bridge need no change.
+        JsonDocument doc;
+        doc["name"] = "Firmware";
+        doc["unique_id"] = "adventkranz_firmware";
+        doc["default_entity_id"] = "update.adventkranz_firmware";
+        doc["device_class"] = "firmware";
+        doc["entity_category"] = "config";
+        doc["title"] = "Adventkranz-Firmware";
+        doc["state_topic"] = "adventkranz/firmware/state";
+        doc["command_topic"] = "adventkranz/firmware/set";
+        doc["payload_install"] = "install";
+        sendConfig("update", "firmware", doc);
+    }
+    {
+        JsonDocument doc;
+        doc["name"] = "Nach Update suchen";
+        doc["unique_id"] = "adventkranz_updatesuche";
+        doc["default_entity_id"] = "button.adventkranz_nach_update_suchen";
+        doc["icon"] = "mdi:cloud-search";
+        doc["entity_category"] = "config";
+        doc["command_topic"] = "adventkranz/updatesuche/set";
+        sendConfig("button", "updatesuche", doc);
+    }
+    {
         JsonDocument doc;
         doc["name"] = "LED-Test";
         doc["unique_id"] = "adventkranz_selbsttest";
@@ -244,6 +269,7 @@ bool start(const Config& config) {
         return false;
     }
 
+    version = config.version != nullptr ? config.version : "";
     queue = xQueueCreate(8, sizeof(Raw));
 
     esp_mqtt_client_config_t mqtt{};
@@ -288,6 +314,17 @@ bool poll(Message& message) {
             message.target = Target::SelfTest;
             return true;
         }
+        if (std::strcmp(topic, "adventkranz/firmware/set") == 0) {  // update entity, payload "install"
+            if (raw.length == 7 && std::memcmp(raw.payload, "install", 7) == 0) {
+                message.target = Target::FirmwareInstall;
+                return true;
+            }
+            continue;
+        }
+        if (std::strcmp(topic, "adventkranz/updatesuche/set") == 0) {  // button, payload "PRESS"
+            message.target = Target::FirmwareCheck;
+            return true;
+        }
         if (std::strcmp(topic, "adventkranz/aufflackern/set") == 0) {  // button, payload "PRESS"
             message.target = Target::Flare;
             return true;
@@ -318,6 +355,8 @@ bool poll(Message& message) {
     }
     return false;
 }
+
+bool isConnected() { return connected.load(); }
 
 void publish(const Report& report) {
     if (client == nullptr || !connected) return;
@@ -357,6 +396,7 @@ void publish(const Report& report) {
     sendIfChanged(kOfficeHours, "adventkranz/buerozeiten/state", onOff(state.officeHours));
     sendIfChanged(kBlownOut, "adventkranz/ausgeblasen/state", onOff(state.blownOut));
     sendIfChanged(kMorseText, "adventkranz/morsetext/state", state.morseText);
+    if (report.firmwareState != nullptr) sendIfChanged(kFirmware, "adventkranz/firmware/state", report.firmwareState);
     if (report.adventCount >= 0) sendIfChanged(kCalendar, "adventkranz/kalender/state", String(report.adventCount));
 
     if (lastRssi == 0 || millis() - lastRssi >= kRssiEveryMillis) {

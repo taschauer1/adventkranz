@@ -13,6 +13,7 @@ struct Config {
     const char* username;
     const char* password;
     const char* rootCa;    // PEM, required for mqtts:// and wss:// - certificates are always checked
+    const char* version;   // firmware version shown on the device in Home Assistant
 };
 
 enum class Target {
@@ -24,6 +25,8 @@ enum class Target {
     BlownOut,  // switch "Ausgeblasen"
     Flare,     // button "Aufflackern"
     MorseText, // text "Morsetext"
+    FirmwareInstall,  // update entity "Firmware": install
+    FirmwareCheck,    // button "Nach Update suchen"
 };
 
 struct Message {
@@ -46,7 +49,11 @@ struct Report {
     bool burning[control::kCandles];
     int adventCount;
     int rssi;
+    const char* firmwareState;  // JSON for the update entity (installed_version, latest_version, ...)
 };
 void publish(const Report& report);
+
+// Whether the broker connection is up (a new firmware counts as working once it is).
+bool isConnected();
 
 }  // namespace ha

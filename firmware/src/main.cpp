@@ -9,8 +9,17 @@
 
 #if __has_include("config.h")
 #include "config.h"
+#define LOCAL_CONFIG 1  // access data from config.h are copied to flash on the first start
 #else
 #include "config.example.h"
+#endif
+
+// Set by GitHub Actions from the tag (v1.2.0 -> "1.2.0"); empty for local builds.
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION ""
+#endif
+#ifndef FIRMWARE_RELEASES_URL
+#define FIRMWARE_RELEASES_URL "https://github.com/taschauer1/adventkranz/releases"
 #endif
 
 // Older config.h files from before the Home Assistant support.
@@ -27,11 +36,18 @@
 #define MQTT_ROOT_CA ""
 #endif
 
+#include <ArduinoJson.h>
+
 #include "advent.h"
 #include "control.h"
+#include "device_settings.h"
+#include "firmware_key.h"
 #include "flicker.h"
+#include "github_roots.h"
 #include "ha_mqtt.h"
+#include "letsencrypt_roots.h"
 #include "morse.h"
+#include "ota.h"
 #include "schedule.h"
 #include "selftest.h"
 #include "wifi_setup.h"
@@ -159,11 +175,18 @@ void apply(const ha::Message& message) {
         case ha::Target::MorseText:
             change = control::setMorseText(settings, message.text);
             break;
+        case ha::Target::FirmwareInstall:
+            ota::install();
+            break;
+        case ha::Target::FirmwareCheck:
+            ota::checkNow();
+            break;
     }
     if (change) changed();
 }
 
-// Reads lines from the serial port: "TEST" for the LED self test, "WIFI:FORGET" to drop the saved network.
+// Reads lines from the serial port: "TEST" (LED self test), "WIFI:FORGET" (drop the saved network), "SET ..." and
+// "SHOW" (access data, see device_settings.h), "RESTART", "OTA:CHECK", "OTA:INSTALL" and "OTA:URL <manifest>" (test).
 void readSerial() {
     while (Serial.available() > 0) {
         const char c = static_cast<char>(Serial.read());
@@ -173,9 +196,19 @@ void readSerial() {
                 selfTestRequested = true;
             } else if (serialLine.equalsIgnoreCase("WIFI:FORGET")) {
                 wifisetup::forget();
+            } else if (serialLine.equalsIgnoreCase("RESTART")) {
+                ESP.restart();
+            } else if (serialLine.equalsIgnoreCase("OTA:CHECK")) {
+                ota::checkNow();
+            } else if (serialLine.equalsIgnoreCase("OTA:INSTALL")) {
+                ota::install();
+            } else if (serialLine.startsWith("OTA:URL ")) {
+                ota::installFrom(serialLine.substring(8));
+            } else if (serialLine.length() > 0) {
+                devicesettings::handleSerial(serialLine);
             }
             serialLine = "";
-        } else if (serialLine.length() < 64) {
+        } else if (serialLine.length() < 256) {
             serialLine += c;
         }
     }
@@ -379,8 +412,31 @@ void publishState() {
     for (int i = 0; i < kCandles; i++) report.burning[i] = control::shouldBurn(settings, i, calendarCount());
     report.adventCount = adventCount;
     report.rssi = WiFi.RSSI();
+
+    // The update entity: rebuilt only when the update status changed.
+    static uint32_t firmwareRevision = UINT32_MAX;
+    static String firmwareState;
+    if (ota::revision() != firmwareRevision) {
+        firmwareRevision = ota::revision();
+        const ota::Status s = ota::status();
+        JsonDocument doc;
+        doc["installed_version"] = s.installed;
+        doc["latest_version"] = s.latest.length() > 0 ? s.latest : s.installed;
+        doc["in_progress"] = s.inProgress;
+        if (s.inProgress && s.percent >= 0) doc["update_percentage"] = s.percent;
+        else doc["update_percentage"] = nullptr;
+        String summary = s.summary;
+        if (s.error.length() > 0) summary = s.error + (summary.length() > 0 ? "\n\n" + summary : "");
+        if (summary.length() > 0) doc["release_summary"] = summary;
+        if (s.releaseUrl.length() > 0) doc["release_url"] = s.releaseUrl;
+        firmwareState = "";
+        serializeJson(doc, firmwareState);
+    }
+    report.firmwareState = firmwareState.c_str();
     ha::publish(report);
 }
+
+devicesettings::Values accessData;  // from flash, must outlive WiFi and MQTT (they keep the pointers)
 
 }  // namespace
 
@@ -394,14 +450,20 @@ void setup() {
     FastLED.clear(true);
 
     loadSettings();
+#ifdef LOCAL_CONFIG
+    devicesettings::seed({WIFI_SSID, WIFI_PASSWORD, MQTT_URI, MQTT_USERNAME, MQTT_PASSWORD, SETUP_AP_PASSWORD});
+#endif
+    accessData = devicesettings::load();
 
-    wifisetup::begin({WIFI_SSID, WIFI_PASSWORD, SETUP_AP_NAME, SETUP_AP_PASSWORD});
+    wifisetup::begin({WIFI_SSID, WIFI_PASSWORD, SETUP_AP_NAME, accessData.setupApPassword.c_str()});
     configTzTime(TIMEZONE, NTP_SERVER_1, NTP_SERVER_2);
 
     // WiFi and NTP come up in the background meanwhile.
     runSelfTest();
 
-    ha::start({MQTT_URI, MQTT_USERNAME, MQTT_PASSWORD, MQTT_ROOT_CA});
+    ota::start({FIRMWARE_VERSION, FIRMWARE_RELEASES_URL, GITHUB_ROOTS LETSENCRYPT_ROOTS, FIRMWARE_PUBLIC_KEY});
+    const char* version = FIRMWARE_VERSION[0] != '\0' ? FIRMWARE_VERSION : "lokal";
+    ha::start({accessData.mqttUri.c_str(), accessData.mqttUser.c_str(), accessData.mqttPassword.c_str(), MQTT_ROOT_CA, version});
 }
 
 void loop() {
@@ -411,6 +473,8 @@ void loop() {
 
     readSerial();
     wifisetup::loop();
+    ota::loop();
+    if (ha::isConnected()) ota::confirm();
 
     ha::Message message;
     while (ha::poll(message)) apply(message);

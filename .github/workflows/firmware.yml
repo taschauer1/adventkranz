@@ -1,0 +1,116 @@
+name: Firmware
+
+# Every push and pull request runs the host tests and builds the firmware.
+# A tag v<major>.<minor>.<patch> also signs the build and publishes it as a GitHub Release,
+# which the wreath finds at releases/latest/download/manifest.json.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.8"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio==6.1.16
+
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          if ! echo "$version" | grep -Eq '^[0-9]{1,5}(\.[0-9]{1,5}){0,2}$'; then
+            echo "Tag $TAG is not v<major>.<minor>.<patch>" >&2
+            exit 1
+          fi
+          echo "FIRMWARE_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Host tests
+        run: pio test -e native
+
+      - name: Build
+        run: pio run -e esp32c3
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware
+          path: firmware/.pio/build/esp32c3/firmware.bin
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: firmware
+          path: dist
+
+      - name: Sign
+        env:
+          FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
+        run: |
+          key="$RUNNER_TEMP/signing.pem"
+          umask 077
+          printf '%s\n' "$FIRMWARE_SIGNING_KEY" > "$key"
+          openssl dgst -sha256 -sign "$key" -out dist/firmware.sig dist/firmware.bin
+          rm -f "$key"
+          # Check against the public key the firmware carries, so a wrong secret never reaches a release.
+          python3 .github/workflows/public_key.py firmware/include/firmware_key.h > "$RUNNER_TEMP/public.pem"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/public.pem" -signature dist/firmware.sig dist/firmware.bin
+
+      - name: Manifest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          summary="$(git for-each-ref "refs/tags/$TAG" --format='%(contents:subject)' | cut -c1-200)"
+          python3 - "$TAG" "$summary" <<'EOF'
+          import base64, json, os, sys
+          tag, summary = sys.argv[1], sys.argv[2]
+          manifest = {
+              "version": tag[1:],
+              "size": os.path.getsize("dist/firmware.bin"),
+              "signature": base64.b64encode(open("dist/firmware.sig", "rb").read()).decode(),
+              "summary": summary,
+          }
+          with open("dist/manifest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          EOF
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/firmware.bin dist/manifest.json \
+            --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-from-tag --verify-tag

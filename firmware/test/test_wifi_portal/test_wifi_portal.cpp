@@ -21,7 +21,7 @@ void test_survives_millis_wraparound() {
 
 void test_escapes_html() {
     TEST_ASSERT_EQUAL_STRING("a&lt;b&gt;&amp;&quot;x&#39;", portal::escapeHtml("a<b>&\"x'").c_str());
-    TEST_ASSERT_EQUAL_STRING("iToilet_Pro_Max", portal::escapeHtml("iToilet_Pro_Max").c_str());
+    TEST_ASSERT_EQUAL_STRING("Buero-Gast 2.4", portal::escapeHtml("Buero-Gast 2.4").c_str());
 }
 
 void test_ssid_rules() {

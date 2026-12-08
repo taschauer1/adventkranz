@@ -241,6 +241,24 @@ mit der Zeile `TEST` an der seriellen Schnittstelle oder mit der Taste „LED-Te
 - `MQTT_URI`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_ROOT_CA`: Home Assistant, siehe unten. Leere `MQTT_URI`
   schaltet MQTT ab. Ältere `config.h` ohne diese Einträge bauen weiter (dann ohne MQTT).
 
+Zugangsdaten (WLAN, MQTT-Adresse, -Benutzer, -Passwort, Passwort des Einrichtungs-WLANs) übernimmt der Kranz beim
+ersten Start aus der `config.h` in den Flash (Preferences `device` bzw. `wifi`) und nimmt sie danach nur noch von dort.
+Deshalb kann eine Firmware aus dem öffentlichen Release (gebaut ohne `config.h`) sie nicht überschreiben, und ein Wert
+aus einer neuen `config.h` gilt erst, wenn er im Flash fehlt. Ändern per USB, an der seriellen Schnittstelle:
+
+| Zeile | Wirkung |
+|---|---|
+| `SHOW` | gespeicherte Zugangsdaten anzeigen (Passwörter nur als „gesetzt“/„leer“) |
+| `SET MQTT_URI <wert>`, `SET MQTT_USER <wert>`, `SET MQTT_PASS <wert>`, `SET AP_PASS <wert>` | Wert speichern, ohne Wert löschen; gilt nach `RESTART` |
+| `RESTART` | neu starten |
+| `WIFI:FORGET` | gespeichertes WLAN vergessen, siehe [WLAN ändern](#wlan-ändern) |
+| `TEST` | Selbsttest |
+| `OTA:CHECK`, `OTA:INSTALL` | nach einem Update suchen bzw. das gefundene installieren |
+| `OTA:URL <adresse>` | Update aus einem eigenen Manifest installieren (zum Testen), `firmware.bin` liegt daneben |
+
+Das Zertifikat des MQTT-Brokers (`MQTT_ROOT_CA`) bleibt in der Firmware: Die Release-Firmware kennt die Wurzeln von
+Let's Encrypt (`include/letsencrypt_roots.h`). Ein Broker mit einem anderen Zertifikat braucht eine selbst gebaute Firmware.
+
 ### WLAN ändern
 
 Ohne Flashen: Findet der Kranz sein WLAN zwei Minuten lang nicht, öffnet er ein eigenes WLAN
@@ -275,6 +293,8 @@ Discovery selbst an, als Gerät „Adventkranz“:
 | `button.adventkranz_led_test` | Taste (Diagnose) | Selbsttest |
 | `sensor.adventkranz_kerzen_laut_kalender` | Sensor (Diagnose) | wie viele Kerzen laut Kalender brennen (0–4) |
 | `sensor.adventkranz_wlan_signal` | Sensor (Diagnose) | WLAN-Signal in dBm, jede Minute |
+| `update.adventkranz_firmware` | Update (Konfiguration) | installierte und neueste Firmware, „Installieren“ spielt das Update ein, siehe [Firmware-Update](#firmware-update) |
+| `button.adventkranz_nach_update_suchen` | Taste (Konfiguration) | sofort nach einem Update suchen (sonst alle 6 Stunden) |
 
 ### Effekte
 
@@ -360,6 +380,36 @@ topic homeassistant/status in 0
 
 Im seriellen Monitor stehen Verbindung und Fehler mit `[mqtt]` davor (z. B. „connection refused - check user and
 password“).
+
+### Firmware-Update
+
+Der Kranz holt neue Firmware selbst aus den [GitHub-Releases](../../releases) dieses Repos: alle 6 Stunden (und eine
+Minute nach dem WLAN-Start) liest er `releases/latest/download/manifest.json`. Ist die Version dort neuer, zeigt Home
+Assistant das Update an; installiert wird erst auf „Installieren“ (bzw. `OTA:INSTALL` per USB).
+
+- Die Firmware lädt `firmware.bin` des Releases in die zweite App-Partition und prüft vor dem Umschalten Größe und
+  Signatur (ECDSA P-256 über SHA-256, öffentlicher Schlüssel in `include/firmware_key.h`). Passt etwas nicht, bleibt
+  die alte Firmware, Home Assistant zeigt den Fehler.
+- Nach dem Neustart läuft die neue Firmware auf Probe: Erreicht sie innerhalb von 5 Minuten den MQTT-Broker, gilt sie
+  als gut, sonst startet der Kranz wieder mit der alten (`[ota]` im seriellen Monitor).
+- Verbindungen nur über HTTPS mit Prüfung des Zertifikats (Wurzeln von GitHub in `include/github_roots.h`, für die
+  Downloads Let's Encrypt).
+
+Neues Release:
+
+```
+git tag -a v1.2.0 -m "Kurze Beschreibung, erscheint in Home Assistant"
+git push origin v1.2.0
+```
+
+Der Workflow `.github/workflows/firmware.yml` testet, baut mit der Version aus dem Tag (Format `v<a>.<b>.<c>`),
+signiert mit dem Secret `FIRMWARE_SIGNING_KEY`, prüft die Signatur gegen `include/firmware_key.h` und legt das Release
+mit `firmware.bin` und `manifest.json` an. Lokale Builds melden die Version `0.0.0` (in Home Assistant „lokal“) und
+bieten deshalb jedes Release als Update an.
+
+Den privaten Schlüssel gibt es nur als Secret und als Sicherung beim Besitzer, nie im Repo. Neuer Schlüssel: Paar
+erzeugen (`openssl ecparam -name prime256v1 -genkey -noout -out key.pem`, `openssl ec -in key.pem -pubout`), den
+öffentlichen Teil in `firmware_key.h` eintragen, einmal per USB flashen, dann das Secret ersetzen.
 
 ### Simulator
 
