@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "author": "adventkranz",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-neopixel", "id": "candle1", "top": -80, "left": 160, "attrs": {} },
+    { "type": "wokwi-neopixel", "id": "candle2", "top": -80, "left": 220, "attrs": {} },
+    { "type": "wokwi-neopixel", "id": "candle3", "top": -80, "left": 280, "attrs": {} },
+    { "type": "wokwi-neopixel", "id": "candle4", "top": -80, "left": 340, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:4", "candle1:DIN", "green", [] ],
+    [ "candle1:DOUT", "candle2:DIN", "green", [] ],
+    [ "candle2:DOUT", "candle3:DIN", "green", [] ],
+    [ "candle3:DOUT", "candle4:DIN", "green", [] ],
+    [ "esp:5V", "candle1:VDD", "red", [] ],
+    [ "esp:5V", "candle2:VDD", "red", [] ],
+    [ "esp:5V", "candle3:VDD", "red", [] ],
+    [ "esp:5V", "candle4:VDD", "red", [] ],
+    [ "esp:GND.1", "candle1:VSS", "black", [] ],
+    [ "esp:GND.1", "candle2:VSS", "black", [] ],
+    [ "esp:GND.1", "candle3:VSS", "black", [] ],
+    [ "esp:GND.1", "candle4:VSS", "black", [] ]
+  ],
+  "dependencies": {}
+}
