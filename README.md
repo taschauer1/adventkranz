@@ -287,6 +287,7 @@ Discovery selbst an, als Gerät „Adventkranz“:
 | `light.adventkranz_kerze_1` … `_4` | Licht | eine Kerze an/aus |
 | `switch.adventkranz_automatik` | Schalter | Kerzen folgen dem Adventkalender |
 | `switch.adventkranz_buerozeiten` | Schalter | außerhalb der Bürozeiten ausblenden |
+| `binary_sensor.adventkranz_leuchtet` | Sensor | „Leuchtet gerade“: ob der Kranz jetzt sichtbar leuchtet. `light.adventkranz` bleibt außerhalb der Bürozeiten an, dieser Sensor geht aus; ebenso ohne brennende Kerze (vor dem ersten Advent, nur die ausgeblasene qualmt) |
 | `switch.adventkranz_ausgeblasen` | Schalter | die zuletzt angezündete Kerze ist aus und qualmt, aus = sie zündet neu |
 | `button.adventkranz_aufflackern` | Taste | die brennenden Kerzen flackern kurz auf wie frisch angezündet |
 | `text.adventkranz_morsetext` | Text | was der Effekt Morse sendet (höchstens 32 Zeichen: Buchstaben, Ziffern, `.,?/-`); der Kranz speichert ihn in Großbuchstaben, Umlaute als AE/OE/UE, ß als SS. Standard „FROHE WEIHNACHTEN“ |

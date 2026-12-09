@@ -246,10 +246,35 @@ void test_morse_text() {
     TEST_ASSERT_EQUAL_STRING("", s.morseText);
 }
 
+void test_shining() {
+    control::State s;
+    TEST_ASSERT_TRUE(control::isShining(s, 2, true));
+    TEST_ASSERT_FALSE(control::isShining(s, 2, false));  // outside office hours, "Bürozeiten beachten" on
+    TEST_ASSERT_FALSE(control::isShining(s, 0, true));   // before the first Advent nothing burns
+
+    control::setOfficeHours(s, false);
+    TEST_ASSERT_TRUE(control::isShining(s, 2, false));  // office hours ignored
+
+    control::setPower(s, false);
+    TEST_ASSERT_FALSE(control::isShining(s, 2, true));
+    control::setPower(s, true);
+
+    control::setBlownOut(s, true);
+    TEST_ASSERT_FALSE(control::isShining(s, 1, true));  // the only candle is blown out and just smokes
+    TEST_ASSERT_TRUE(control::isShining(s, 2, true));
+    control::setBlownOut(s, false);
+
+    control::setEffect(s, control::Effect::Emergency);
+    TEST_ASSERT_TRUE(control::isShining(s, 0, true));  // uses all four candles whatever the calendar says
+    control::setOfficeHours(s, true);
+    TEST_ASSERT_FALSE(control::isShining(s, 0, false));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_all_effects_parse_and_report);
     RUN_TEST(test_morse_text);
+    RUN_TEST(test_shining);
     RUN_TEST(test_defaults_follow_calendar);
     RUN_TEST(test_power_off_darkens_everything);
     RUN_TEST(test_switching_a_candle_takes_over_the_calendar);

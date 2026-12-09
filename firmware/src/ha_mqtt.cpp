@@ -32,7 +32,7 @@ const char* version = "";
 std::atomic<bool> announce{false};  // send discovery, availability and all states from loop()
 
 // Last payload sent per state topic, so publish() only sends changes.
-enum Slot { kWreath, kCandle1, kAutomatic = kCandle1 + control::kCandles, kOfficeHours, kCalendar, kBlownOut, kMorseText, kFirmware, kSlots };
+enum Slot { kWreath, kCandle1, kAutomatic = kCandle1 + control::kCandles, kOfficeHours, kCalendar, kBlownOut, kMorseText, kFirmware, kShining, kSlots };
 String sent[kSlots];
 uint32_t lastRssi = 0;
 
@@ -152,6 +152,16 @@ void announceEntities() {
         doc["state_topic"] = "adventkranz/buerozeiten/state";
         doc["command_topic"] = "adventkranz/buerozeiten/set";
         sendConfig("switch", "buerozeiten", doc);
+    }
+    {
+        // Whether light is visible right now: the wreath switch stays on outside office hours, this one does not.
+        JsonDocument doc;
+        doc["name"] = "Leuchtet gerade";
+        doc["unique_id"] = "adventkranz_leuchtet";
+        doc["default_entity_id"] = "binary_sensor.adventkranz_leuchtet";
+        doc["device_class"] = "light";
+        doc["state_topic"] = "adventkranz/leuchtet/state";
+        sendConfig("binary_sensor", "leuchtet", doc);
     }
     {
         JsonDocument doc;
@@ -395,6 +405,7 @@ void publish(const Report& report) {
     sendIfChanged(kAutomatic, "adventkranz/automatik/state", onOff(state.automatic));
     sendIfChanged(kOfficeHours, "adventkranz/buerozeiten/state", onOff(state.officeHours));
     sendIfChanged(kBlownOut, "adventkranz/ausgeblasen/state", onOff(state.blownOut));
+    sendIfChanged(kShining, "adventkranz/leuchtet/state", onOff(report.shining));
     sendIfChanged(kMorseText, "adventkranz/morsetext/state", state.morseText);
     if (report.firmwareState != nullptr) sendIfChanged(kFirmware, "adventkranz/firmware/state", report.firmwareState);
     if (report.adventCount >= 0) sendIfChanged(kCalendar, "adventkranz/kalender/state", String(report.adventCount));

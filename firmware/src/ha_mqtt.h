@@ -49,6 +49,7 @@ struct Report {
     bool burning[control::kCandles];
     int adventCount;
     int rssi;
+    bool shining;  // light actually visible right now (office hours, calendar, effects)
     const char* firmwareState;  // JSON for the update entity (installed_version, latest_version, ...)
 };
 void publish(const Report& report);

@@ -72,6 +72,7 @@ Candle candles[kCandles];
 uint32_t lastIgnition = 0;
 
 float level = 0.0f;  // global fade for office hours, 0..1
+bool shining = false;  // light visible right now, for the sensor "Leuchtet gerade"
 
 control::State settings;
 Preferences preferences;
@@ -286,6 +287,7 @@ void render() {
     adventCount = hasTime ? advent::litCandles(today) : -1;
 
     if (!hasTime && settings.automatic) {
+        shining = settings.power;
         // Waiting for the time: the first candle glows faintly.
         const float pulse = 0.08f + 0.06f * sinf(static_cast<float>(now) / 600.0f);
         const flicker::Rgb c = flameColor(pulse);
@@ -301,6 +303,7 @@ void render() {
 #ifdef ADVENT_FAKE_DATE
     active = true;
 #endif
+    shining = control::isShining(settings, calendarCount(), active);
     const float target = active ? 1.0f : 0.0f;
     level += (target - level) * 0.01f;  // ~1.5 s fade at 60 fps
 
@@ -412,6 +415,7 @@ void publishState() {
     for (int i = 0; i < kCandles; i++) report.burning[i] = control::shouldBurn(settings, i, calendarCount());
     report.adventCount = adventCount;
     report.rssi = WiFi.RSSI();
+    report.shining = shining;
 
     // The update entity: rebuilt only when the update status changed.
     static uint32_t firmwareRevision = UINT32_MAX;

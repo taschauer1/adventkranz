@@ -32,6 +32,18 @@ bool shouldBurn(const State& state, int candle, int adventCount) {
     return state.automatic ? burnsAutomatically(candle, adventCount) : state.manual[candle];
 }
 
+bool isShining(const State& state, int adventCount, bool officeTime) {
+    if (!state.power) return false;
+    if (state.officeHours && !officeTime) return false;
+    if (usesAllCandles(state.effect) || state.effect == Effect::ShootingStar) return true;
+    int burning = 0;
+    for (int i = 0; i < kCandles; i++) {
+        if (shouldBurn(state, i, adventCount)) burning++;
+    }
+    if (state.blownOut) burning--;  // the newest burning candle is out and only smokes
+    return burning > 0;
+}
+
 bool setPower(State& state, bool on) {
     if (state.power == on) return false;
     state.power = on;

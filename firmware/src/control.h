@@ -84,6 +84,11 @@ const char* reportedEffect(const State& state);
 // otherwise the manual selection.
 bool shouldBurn(const State& state, int candle, int adventCount);
 
+// Whether the wreath actually shows light right now (sensor "Leuchtet gerade"): off when switched off, outside
+// office hours with "Bürozeiten beachten" on (officeTime = now inside office hours, true while the clock is unknown),
+// or when no candle burns. The blown-out candle only smokes; effects that use all four candles always show.
+bool isShining(const State& state, int adventCount, bool officeTime);
+
 // Commands. Each returns true if the state changed.
 bool setPower(State& state, bool on);
 bool setBrightness(State& state, uint8_t brightness);
